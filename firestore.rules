@@ -1,0 +1,32 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function adminDoc() { return get(/databases/$(database)/documents/admins/$(request.auth.uid)); }
+    function isAdmin() { return signedIn() && adminDoc().data.active == true && adminDoc().data.role in ['super_admin','admin','reviewer','support']; }
+    function isSuperAdmin() { return isAdmin() && adminDoc().data.role == 'super_admin'; }
+
+    match /publicProfiles/{slug} {
+      allow get: if resource.data.status in ['published', 'suspended', 'redirect'] || isAdmin();
+      allow list: if isAdmin();
+      allow write: if false;
+    }
+    match /pricing/{id} { allow read: if resource.data.active == true || isAdmin(); allow write: if false; }
+    match /addons/{id} { allow read: if resource.data.active == true || isAdmin(); allow write: if false; }
+    match /settings/public { allow read: if true; allow write: if false; }
+    match /admins/{uid} { allow read: if isAdmin() && (request.auth.uid == uid || isSuperAdmin()); allow write: if false; }
+    match /orders/{orderId} { allow read: if isAdmin(); allow write: if false; }
+    match /payments/{paymentId} { allow read: if isAdmin(); allow write: if false; }
+    match /profiles/{slug} { allow read: if isAdmin(); allow write: if false; }
+    match /slugReservations/{slug} { allow read, write: if false; }
+    match /changeRequests/{requestId} { allow read: if isAdmin(); allow write: if false; }
+    match /supportMessages/{messageId} { allow read: if isAdmin(); allow write: if false; }
+    match /notifications/{notificationId} { allow read: if isAdmin(); allow write: if false; }
+    match /notificationOutbox/{messageId} { allow read: if isSuperAdmin(); allow write: if false; }
+    match /profileAnalytics/{slug} { allow read: if isAdmin(); allow write: if false; }
+    match /analyticsVisitors/{id} { allow read, write: if false; }
+    match /auditLogs/{logId} { allow read: if isAdmin(); allow write: if false; }
+    match /counters/{id} { allow read, write: if false; }
+    match /{document=**} { allow read, write: if false; }
+  }
+}

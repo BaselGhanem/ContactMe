@@ -1,0 +1,11 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>جاري فتح البطاقة...</title><link rel="stylesheet" href="assets/css/global.css"></head><body><main class="empty-state"><img src="assets/icons/logo.svg" alt="Contact Me" width="72" style="margin:40px auto 20px"><h1 style="font-size:1.7rem">جاري فتح البطاقة...</h1><p>إذا لم يتم التحويل، ارجع إلى <a href="./" style="color:#099999">الصفحة الرئيسية</a>.</p></main><script>
+(function(){
+  var repo='/ContactMe/';
+  var path=location.pathname;
+  var index=path.toLowerCase().indexOf(repo.toLowerCase());
+  var rest=index>=0?path.slice(index+repo.length):path.replace(/^\//,'');
+  var slug=rest.split('/').filter(Boolean)[0]||'';
+  var reserved=['admin','assets','order.html','payment.html','profile.html','preview.html','status.html','change-request.html','terms.html','privacy.html','refund.html','support.html'];
+  if(slug&&!reserved.includes(slug.toLowerCase())) location.replace(repo+'profile.html?slug='+encodeURIComponent(slug)+'&clean=1');
+})();
+</script></body></html>

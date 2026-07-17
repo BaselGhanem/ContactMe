@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+  <title>الإعدادات | Contact Me</title><link rel="icon" href="../assets/icons/logo.svg">
+  <link rel="stylesheet" href="../assets/css/global.css"><link rel="stylesheet" href="../assets/css/admin.css">
+</head>
+<body class="admin-body" data-admin-page="settings"><div class="admin-shell">
+  <aside class="admin-sidebar" id="admin-sidebar"><a class="brand" href="index.html"><img src="../assets/icons/logo.svg" alt=""><span>Contact Me</span></a><nav class="admin-nav"><a href="index.html">نظرة عامة</a><a href="orders.html">الطلبات</a><a href="profiles.html">البطاقات</a><a href="analytics.html">التحليلات</a><a class="active" href="settings.html">الإعدادات</a></nav><div class="admin-sidebar-foot"><button id="logout-button" class="btn btn-ghost" style="width:100%">تسجيل الخروج</button></div></aside>
+  <main class="admin-main"><header class="admin-topbar"><div style="display:flex;align-items:center;gap:10px"><button class="icon-btn mobile-menu" data-menu>☰</button><div><strong>إعدادات المنصة</strong><small id="admin-identity" class="muted" style="display:block"></small></div></div></header>
+  <div class="admin-content"><form id="settings-form" class="card detail-section"><div class="form-grid">
+    <div class="field"><label for="brandName">اسم العلامة</label><input id="brandName" name="brandName" required></div>
+    <div class="field"><label for="baseUrl">الرابط الأساسي</label><input id="baseUrl" name="baseUrl" type="url" required dir="ltr"></div>
+    <div class="field"><label for="primaryColor">اللون الرئيسي</label><input id="primaryColor" name="primaryColor" type="color"></div>
+    <div class="field"><label for="cliqAlias">CliQ Alias</label><input id="cliqAlias" name="cliqAlias" required dir="ltr"></div>
+    <div class="field"><label for="currency">العملة</label><input id="currency" name="currency" required maxlength="3" dir="ltr"></div>
+    <div class="field"><label for="supportNumber">رقم الدعم</label><input id="supportNumber" name="supportNumber" dir="ltr"></div>
+    <div class="field"><label for="supportEmail">بريد الدعم</label><input id="supportEmail" name="supportEmail" type="email" dir="ltr"></div>
+    <div class="field"><label for="orderExpirationHours">انتهاء الطلب بالساعات</label><input id="orderExpirationHours" name="orderExpirationHours" type="number" min="1"></div>
+    <div class="field"><label for="slugReservationHours">حجز الرابط بالساعات</label><input id="slugReservationHours" name="slugReservationHours" type="number" min="1"></div>
+    <div class="field field-full"><label for="paymentInstructions">تعليمات الدفع</label><textarea id="paymentInstructions" name="paymentInstructions"></textarea></div>
+    <label class="check-row"><input name="registrationOpen" type="checkbox"><span>استقبال طلبات جديدة</span></label>
+    <label class="check-row"><input name="maintenanceMode" type="checkbox"><span>وضع الصيانة</span></label>
+  </div><button id="save-settings" class="btn btn-primary" type="submit" style="margin-top:22px">حفظ الإعدادات</button></form>
+  <section class="card detail-section"><h2 style="font-size:1.15rem">التسعير والإضافات</h2><p class="muted">تتم تهيئة الباقات الافتراضية عبر أمر الإعداد الموضح في README. يمكن تعديلها من Firestore أو توسيع هذه الشاشة لاحقا.</p></section></div></main>
+</div><script type="module" src="../assets/js/admin.js"></script></body></html>
