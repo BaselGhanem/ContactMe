@@ -2,31 +2,141 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
-    function adminDoc() { return get(/databases/$(database)/documents/admins/$(request.auth.uid)); }
-    function isAdmin() { return signedIn() && adminDoc().data.active == true && adminDoc().data.role in ['super_admin','admin','reviewer','support']; }
-    function isSuperAdmin() { return isAdmin() && adminDoc().data.role == 'super_admin'; }
+    function adminPath() { return /databases/$(database)/documents/admins/$(request.auth.uid); }
+    function isAdmin() {
+      return signedIn()
+        && exists(adminPath())
+        && get(adminPath()).data.active == true
+        && get(adminPath()).data.role in ['super_admin', 'admin', 'reviewer', 'support'];
+    }
+    function isSuperAdmin() { return isAdmin() && get(adminPath()).data.role == 'super_admin'; }
+    function validStatusId(value) { return value is string && value.size() == 64; }
+
+    match /admins/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow list: if isSuperAdmin();
+      allow write: if false;
+    }
+
+    match /settings/{id} {
+      allow read: if id == 'public' || isAdmin();
+      allow write: if isSuperAdmin();
+    }
+    match /pricing/{id} {
+      allow get: if resource.data.active == true || isAdmin();
+      allow list: if isAdmin() || resource.data.active == true;
+      allow write: if isSuperAdmin();
+    }
+    match /addons/{id} {
+      allow get: if resource.data.active == true || isAdmin();
+      allow list: if isAdmin() || resource.data.active == true;
+      allow write: if isSuperAdmin();
+    }
+
+    match /orders/{orderId} {
+      allow create: if signedIn()
+        && request.resource.data.customerUid == request.auth.uid
+        && request.resource.data.orderNumber is string
+        && validStatusId(request.resource.data.statusId)
+        && validStatusId(request.resource.data.editAccessId)
+        && request.resource.data.status == 'awaiting_payment'
+        && request.resource.data.paymentVerified == false
+        && request.resource.data.adminApproved == false;
+      allow get: if isAdmin() || (signedIn() && resource.data.customerUid == request.auth.uid);
+      allow list, update, delete: if isAdmin();
+    }
+
+    match /slugReservations/{slug} {
+      allow get: if true;
+      allow list: if isAdmin();
+      allow create: if isAdmin() || (
+        signedIn()
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.slug == slug
+        && request.resource.data.orderId is string
+        && getAfter(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.customerUid == request.auth.uid
+      );
+      allow update: if isAdmin() || (
+        signedIn()
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.slug == slug
+        && request.resource.data.orderId is string
+        && (resource.data.ownerUid == request.auth.uid || resource.data.expiresAt <= request.time)
+        && getAfter(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.customerUid == request.auth.uid
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /orderStatus/{statusId} {
+      allow get: if true;
+      allow list: if isAdmin();
+      allow create: if signedIn()
+        && validStatusId(statusId)
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.status == 'awaiting_payment'
+        && getAfter(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.customerUid == request.auth.uid;
+      allow update: if isAdmin() || (
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'publicMessage'])
+        && resource.data.status in ['awaiting_payment', 'payment_rejected', 'payment_claimed']
+        && request.resource.data.status == 'payment_claimed'
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /paymentClaims/{statusId} {
+      allow get, list: if isAdmin();
+      allow create, update: if isAdmin() || (validStatusId(statusId)
+        && exists(/databases/$(database)/documents/orderStatus/$(statusId))
+        && request.resource.data.statusId == statusId
+        && request.resource.data.orderNumber == get(/databases/$(database)/documents/orderStatus/$(statusId)).data.orderNumber
+        && request.resource.data.status == 'claimed'
+        && request.resource.data.keys().hasOnly(['payerName', 'payerPhone', 'amount', 'paymentDate', 'paymentTime', 'reference', 'notes', 'orderId', 'orderNumber', 'statusId', 'status', 'createdAt', 'updatedAt']));
+      allow delete: if isAdmin();
+    }
 
     match /publicProfiles/{slug} {
       allow get: if resource.data.status in ['published', 'suspended', 'redirect'] || isAdmin();
-      allow list: if isAdmin();
-      allow write: if false;
+      allow list, create, update, delete: if isAdmin();
     }
-    match /pricing/{id} { allow read: if resource.data.active == true || isAdmin(); allow write: if false; }
-    match /addons/{id} { allow read: if resource.data.active == true || isAdmin(); allow write: if false; }
-    match /settings/public { allow read: if true; allow write: if false; }
-    match /admins/{uid} { allow read: if isAdmin() && (request.auth.uid == uid || isSuperAdmin()); allow write: if false; }
-    match /orders/{orderId} { allow read: if isAdmin(); allow write: if false; }
-    match /payments/{paymentId} { allow read: if isAdmin(); allow write: if false; }
-    match /profiles/{slug} { allow read: if isAdmin(); allow write: if false; }
-    match /slugReservations/{slug} { allow read, write: if false; }
-    match /changeRequests/{requestId} { allow read: if isAdmin(); allow write: if false; }
-    match /supportMessages/{messageId} { allow read: if isAdmin(); allow write: if false; }
-    match /notifications/{notificationId} { allow read: if isAdmin(); allow write: if false; }
-    match /notificationOutbox/{messageId} { allow read: if isSuperAdmin(); allow write: if false; }
-    match /profileAnalytics/{slug} { allow read: if isAdmin(); allow write: if false; }
-    match /analyticsVisitors/{id} { allow read, write: if false; }
-    match /auditLogs/{logId} { allow read: if isAdmin(); allow write: if false; }
-    match /counters/{id} { allow read, write: if false; }
+    match /profileAccess/{accessId} {
+      allow get: if validStatusId(accessId);
+      allow list, create, update, delete: if isAdmin();
+    }
+    match /changeRequests/{requestId} {
+      allow create: if request.resource.data.accessId is string
+        && exists(/databases/$(database)/documents/profileAccess/$(request.resource.data.accessId))
+        && request.resource.data.orderId == get(/databases/$(database)/documents/profileAccess/$(request.resource.data.accessId)).data.orderId
+        && request.resource.data.status == 'submitted';
+      allow read, update, delete: if isAdmin();
+    }
+    match /supportMessages/{messageId} {
+      allow create: if request.resource.data.name is string
+        && request.resource.data.email is string
+        && request.resource.data.message is string
+        && request.resource.data.message.size() <= 1500
+        && request.resource.data.status == 'open';
+      allow read, update, delete: if isAdmin();
+    }
+
+    match /profileAnalytics/{slug} {
+      allow read: if isAdmin();
+      allow create: if signedIn()
+        && request.resource.data.slug == slug
+        && request.resource.data.keys().hasOnly(['slug', 'updatedAt', 'events', 'views', 'totalActions', 'uniqueViews']);
+      allow update: if signedIn()
+        && request.resource.data.slug == slug
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['slug', 'updatedAt', 'events', 'views', 'totalActions', 'uniqueViews']);
+      allow delete: if isAdmin();
+    }
+    match /analyticsVisitors/{id} {
+      allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid;
+      allow read, update, delete: if isAdmin();
+    }
+    match /auditLogs/{logId} {
+      allow read, create: if isAdmin();
+      allow update, delete: if false;
+    }
+
     match /{document=**} { allow read, write: if false; }
   }
 }

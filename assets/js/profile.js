@@ -1,6 +1,6 @@
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-firestore.js";
-import { httpsCallable } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-functions.js";
-import { db, functions } from "./firebase.js";
+import { db } from "./firebase.js";
+import { trackProfileEvent } from "./data-service.js";
 import { APP_CONFIG } from "./config.js";
 import { t } from "./i18n.js";
 import { downloadText, escapeHtml, getQuery, normalizePhone, qs, safeUrl, toast } from "./utils.js";
@@ -43,7 +43,7 @@ const visitorId = () => {
 };
 const track = (eventName) => {
   if (!profile?.slug || profile.analyticsEnabled === false) return;
-  httpsCallable(functions, `trackProfileEvent`)({ slug: profile.slug, eventName, visitorId: visitorId(), referrer: document.referrer.slice(0, 300) }).catch(() => {});
+  trackProfileEvent({ slug: profile.slug, eventName }).catch(() => {});
 };
 const buildVcard = () => {
   const name = localized(`fullNameArabic`, `fullNameEnglish`, `displayName`);

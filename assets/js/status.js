@@ -1,5 +1,4 @@
-import { httpsCallable } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-functions.js";
-import { functions } from "./firebase.js";
+import { getOrderStatus } from "./data-service.js";
 import { escapeHtml, formatDate, getQuery, qs, setBusy, toast } from "./utils.js";
 
 const stages = [
@@ -20,8 +19,8 @@ qs(`#status-form`).addEventListener(`submit`, async (event) => {
   const button = qs(`#check-status`); setBusy(button, true, `جاري التحقق...`);
   try {
     const form = new FormData(event.currentTarget);
-    const result = await httpsCallable(functions, `getOrderStatus`)({ orderNumber: form.get(`orderNumber`), trackingToken: form.get(`trackingToken`) });
-    render(result.data);
+    const result = await getOrderStatus(form.get(`orderNumber`), form.get(`trackingToken`));
+    render(result);
   } catch (error) { console.error(error); toast(`تعذر العثور على الطلب بهذه البيانات.`, `error`); }
   finally { setBusy(button, false); }
 });
@@ -30,4 +29,3 @@ const queryOrder = getQuery(`order`); const queryToken = getQuery(`token`);
 if (queryOrder) qs(`#orderNumber`).value = queryOrder;
 if (queryToken) qs(`#trackingToken`).value = queryToken;
 if (queryOrder && queryToken) qs(`#status-form`).requestSubmit();
-

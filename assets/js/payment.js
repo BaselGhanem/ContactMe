@@ -1,18 +1,10 @@
-import { httpsCallable } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-functions.js";
-import { functions } from "./firebase.js";
+import { getOrderForPayment, submitPaymentClaim } from "./data-service.js";
 import { APP_CONFIG } from "./config.js";
-import { assertUpload, escapeHtml, formatMoney, getQuery, qs, setBusy, toast } from "./utils.js";
+import { escapeHtml, formatMoney, getQuery, qs, setBusy, toast } from "./utils.js";
 
 const orderNumber = getQuery(`order`);
 const trackingToken = getQuery(`token`);
 let orderData;
-
-const readAsDataUrl = (file) => new Promise((resolve, reject) => {
-  const reader = new FileReader();
-  reader.onload = () => resolve(reader.result);
-  reader.onerror = () => reject(new Error(`تعذر قراءة صورة الدفع.`));
-  reader.readAsDataURL(file);
-});
 
 const loadOrder = async () => {
   if (!orderNumber || !trackingToken) {
@@ -21,8 +13,7 @@ const loadOrder = async () => {
     return;
   }
   try {
-    const result = await httpsCallable(functions, `getOrderForPayment`)({ orderNumber, trackingToken });
-    orderData = result.data;
+    orderData = await getOrderForPayment(orderNumber, trackingToken);
     qs(`#paymentAmount`).value = Number(orderData.amountDue || 0).toFixed(2);
     qs(`#paymentDate`).valueAsDate = new Date();
     let savedOrder = null;
@@ -34,19 +25,13 @@ const loadOrder = async () => {
       ${savedOrder?.editToken ? `<div class="card" style="margin-top:14px;padding:14px;background:#fff;color:var(--ink)"><small class="muted">رمز تعديل البطاقة — احفظه بمكان آمن</small><div style="display:flex;align-items:center;gap:10px;justify-content:space-between"><code id="edit-token" dir="ltr" style="word-break:break-all">${escapeHtml(savedOrder.editToken)}</code><button id="copy-edit-token" class="btn btn-soft" type="button">نسخ</button></div></div>` : ``}`;
     qs(`#copy-alias`).addEventListener(`click`, async () => { await navigator.clipboard.writeText(orderData.cliqAlias || APP_CONFIG.cliqAlias); toast(`تم نسخ CliQ Alias.`, `success`); });
     qs(`#copy-edit-token`)?.addEventListener(`click`, async () => { await navigator.clipboard.writeText(savedOrder.editToken); toast(`تم نسخ رمز التعديل.`, `success`); });
+    qs(`#send-proof-whatsapp`).href = `https://wa.me/962798054014?text=${encodeURIComponent(`مرحبا، هذه صور البطاقة للطلب رقم ${orderData.orderNumber} (الصورة الشخصية وشعار الشركة إن وجد).`)}`;
   } catch (error) {
     console.error(error);
     qs(`#payment-summary`).innerHTML = `<div class="error-state">تعذر التحقق من رابط الطلب. تأكد من رقم الطلب ورمز التتبع.</div>`;
     qs(`#payment-form`).hidden = true;
   }
 };
-
-qs(`#paymentProof`).addEventListener(`change`, (event) => {
-  const file = event.target.files[0];
-  if (!file) return;
-  try { assertUpload(file, `image`); qs(`#paymentProofName`).textContent = file.name; }
-  catch (error) { event.target.value = ``; toast(error.message, `error`); }
-});
 
 qs(`#payment-form`).addEventListener(`submit`, async (event) => {
   event.preventDefault();
@@ -55,19 +40,15 @@ qs(`#payment-form`).addEventListener(`submit`, async (event) => {
   setBusy(button, true, `جاري إرسال التأكيد...`);
   try {
     const formData = new FormData(event.currentTarget);
-    const proof = qs(`#paymentProof`).files[0];
-    const proofData = proof ? await readAsDataUrl(proof) : ``;
-    const result = await httpsCallable(functions, `submitPaymentClaim`)({
-      orderNumber, trackingToken, payerName: formData.get(`payerName`), payerPhone: formData.get(`payerPhone`),
+    const result = await submitPaymentClaim({ number:orderNumber, trackingToken, claim:{ payerName: formData.get(`payerName`), payerPhone: formData.get(`payerPhone`),
       amount: Number(formData.get(`paymentAmount`)), paymentDate: formData.get(`paymentDate`),
       paymentTime: formData.get(`paymentTime`) || ``, reference: formData.get(`paymentReference`) || ``,
-      notes: formData.get(`paymentNotes`) || ``, proofData, proofContentType: proof?.type || ``, proofName: proof?.name || ``
-    });
+      notes: formData.get(`paymentNotes`) || `` } });
     event.currentTarget.hidden = true;
     const box = qs(`#payment-result`);
     box.hidden = false;
     box.innerHTML = `<div class="empty-state"><div style="font-size:3rem">✓</div><h2>تم استلام تأكيدك</h2><p>سيتم التحقق من الدفع قبل تفعيل البطاقة.</p><a class="btn btn-primary" href="status.html?order=${encodeURIComponent(orderNumber)}&token=${encodeURIComponent(trackingToken)}">تابع حالة الطلب</a></div>`;
-    toast(result.data.message || `تم إرسال التأكيد.`, `success`);
+    toast(result.message || `تم إرسال التأكيد.`, `success`);
   } catch (error) {
     console.error(error); toast(error.message || `تعذر إرسال تأكيد الدفع.`, `error`); setBusy(button, false);
   }

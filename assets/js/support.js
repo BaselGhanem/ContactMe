@@ -1,5 +1,4 @@
-import { httpsCallable } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-functions.js";
-import { functions } from "./firebase.js";
+import { submitSupportMessage } from "./data-service.js";
 import { qs, setBusy, toast } from "./utils.js";
 
 const section = qs(`main section`);
@@ -20,8 +19,8 @@ qs(`#support-form`).addEventListener(`submit`, async (event) => {
   event.preventDefault(); if (!event.currentTarget.reportValidity()) return;
   const button = qs(`#support-submit`); setBusy(button, true, `جاري الإرسال...`);
   try {
-    const result = await httpsCallable(functions, `submitSupportMessage`)(Object.fromEntries(new FormData(event.currentTarget).entries()));
-    toast(`تم استلام رسالتك برقم ${result.data.ticketNumber}.`, `success`); event.currentTarget.reset();
+    const result = await submitSupportMessage(Object.fromEntries(new FormData(event.currentTarget).entries()));
+    toast(`تم استلام رسالتك برقم ${result.ticketNumber}.`, `success`); event.currentTarget.reset();
   } catch (error) { console.error(error); toast(error.message || `تعذر إرسال الرسالة.`, `error`); }
   finally { setBusy(button, false); }
 });

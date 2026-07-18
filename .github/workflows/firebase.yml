@@ -1,9 +1,15 @@
-name: Deploy Firebase Backend
+name: Deploy Free Firebase Backend
 on:
+  push:
+    branches: [main]
+    paths:
+      - firestore.rules
+      - firestore.indexes.json
+      - firebase.json
+      - .github/workflows/firebase.yml
   workflow_dispatch:
 permissions:
   contents: read
-  id-token: write
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -12,16 +18,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: functions/package-lock.json
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@v2
         with:
           credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_CONTACT_39F81 }}
-      - name: Install dependencies
-        working-directory: functions
-        run: npm ci
-      - name: Install Firebase CLI
-        run: npm install --global firebase-tools
-      - name: Deploy functions, rules, and indexes
-        run: firebase deploy --only functions,firestore:rules,firestore:indexes,storage --project contact-39f81 --non-interactive
+      - name: Deploy Firestore rules and indexes only
+        run: npx --yes firebase-tools@14.11.1 deploy --only "firestore:rules,firestore:indexes" --project contact-39f81 --non-interactive

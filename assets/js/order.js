@@ -1,9 +1,8 @@
 import { collection, getDocs, orderBy, query, where } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-firestore.js";
-import { httpsCallable } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-functions.js";
-import { ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-storage.js";
-import { db, functions, storage, ensureCustomerSession } from "./firebase.js";
+import { db } from "./firebase.js";
+import { checkSlug as checkSlugAvailability, createOrder } from "./data-service.js";
 import { APP_CONFIG, PROFILE_THEMES } from "./config.js";
-import { assertUpload, debounce, escapeHtml, formatMoney, getQuery, qs, qsa, sanitizeSlug, setBusy, toast, validateSlug } from "./utils.js";
+import { debounce, escapeHtml, formatMoney, getQuery, qs, qsa, sanitizeSlug, setBusy, toast, validateSlug } from "./utils.js";
 
 const DRAFT_KEY = `contactme_order_draft_v1`;
 const TOTAL_STEPS = 8;
@@ -87,8 +86,6 @@ const updateSummary = () => {
 };
 const saveDraft = debounce(() => {
   const data = getData();
-  delete data.profilePhoto;
-  delete data.companyLogo;
   try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ data, step, savedAt: Date.now() })); } catch { /* storage can be unavailable */ }
 }, 250);
 const restoreDraft = () => {
@@ -156,30 +153,16 @@ const checkSlug = debounce(async () => {
   if (localError) { qs(`#slug-status`).textContent = localError; return; }
   qs(`#slug-status`).textContent = `جاري التحقق من توفر الرابط...`;
   try {
-    const result = await httpsCallable(functions, `checkSlug`)({ slug });
-    slugAvailable = Boolean(result.data.available);
-    qs(`#slug-status`).textContent = slugAvailable ? `الرابط متوفر ويمكن حجزه.` : `الرابط مستخدم. جرّب: ${(result.data.suggestions || []).join(`، `)}`;
+    const result = await checkSlugAvailability(slug);
+    slugAvailable = Boolean(result.available);
+    qs(`#slug-status`).textContent = slugAvailable ? `الرابط متوفر ويمكن حجزه.` : `الرابط مستخدم. جرّب: ${(result.suggestions || []).join(`، `)}`;
     qs(`#slug-status`).style.color = slugAvailable ? `var(--success)` : `var(--danger)`;
   } catch (error) {
-    qs(`#slug-status`).textContent = `تعذر التحقق الآن. تأكد من نشر Cloud Functions ثم أعد المحاولة.`;
+    qs(`#slug-status`).textContent = `تعذر التحقق الآن. تأكد من اتصال Firestore ثم أعد المحاولة.`;
     console.error(error);
   }
   updateSummary();
 }, 500);
-
-const uploadOrderFiles = async (orderId) => {
-  const uploads = {};
-  for (const [fieldId, folder] of [[`profilePhoto`, `profile-photo`], [`companyLogo`, `company-logo`]]) {
-    const file = qs(`#${fieldId}`).files[0];
-    if (!file) continue;
-    assertUpload(file, `image`);
-    const safeName = `${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, `-`)}`;
-    const fileRef = ref(storage, `orders/${orderId}/${folder}/${safeName}`);
-    await uploadBytes(fileRef, file, { contentType: file.type });
-    uploads[fieldId] = await getDownloadURL(fileRef);
-  }
-  return uploads;
-};
 
 form.addEventListener(`input`, () => { updateSummary(); saveDraft(); });
 form.addEventListener(`change`, () => { updateSummary(); saveDraft(); });
@@ -187,11 +170,6 @@ qs(`#next-step`).addEventListener(`click`, () => { if (validateCurrent()) showSt
 qs(`#prev-step`).addEventListener(`click`, () => showStep(step - 1));
 qs(`#slug`).addEventListener(`input`, checkSlug);
 qs(`#shortBio`).addEventListener(`input`, (event) => { qs(`#bio-count`).textContent = event.target.value.length; });
-[[`profilePhoto`,`profilePhotoName`],[`companyLogo`,`companyLogoName`]].forEach(([inputId,labelId]) => qs(`#${inputId}`).addEventListener(`change`, (event) => {
-  const file = event.target.files[0];
-  if (!file) return;
-  try { assertUpload(file, `image`); qs(`#${labelId}`).textContent = file.name; } catch (error) { event.target.value = ``; toast(error.message, `error`); }
-}));
 qs(`#reset-draft`).addEventListener(`click`, () => {
   if (!confirm(`سيتم حذف المعلومات المحفوظة على هذا الجهاز. هل تريد المتابعة؟`)) return;
   localStorage.removeItem(DRAFT_KEY); form.reset(); slugAvailable = false; showStep(1); updateSummary(); toast(`تم مسح المسودة.`);
@@ -202,14 +180,11 @@ form.addEventListener(`submit`, async (event) => {
   const button = qs(`#submit-order`);
   setBusy(button, true, `جاري إنشاء الطلب...`);
   try {
-    await ensureCustomerSession();
     const data = getData();
-    const result = await httpsCallable(functions, `createOrder`)({ profile: data, slug: data.slug, packageId: data.packageId, addonIds: data.addons, referralSlug: data.referralSlug, customerNotes: data.customerNotes, consents: { accuracy: Boolean(data.consentAccuracy), publish: Boolean(data.consentPublish), terms: Boolean(data.consentTerms) } });
-    const uploads = await uploadOrderFiles(result.data.orderId);
-    if (Object.keys(uploads).length) await httpsCallable(functions, `attachOrderUploads`)({ orderId: result.data.orderId, trackingToken: result.data.trackingToken, uploads });
+    const result = await createOrder({ profile: data, slug: data.slug, packageId: data.packageId, addonIds: data.addons, referralSlug: data.referralSlug, customerNotes: data.customerNotes, consents: { accuracy: Boolean(data.consentAccuracy), publish: Boolean(data.consentPublish), terms: Boolean(data.consentTerms) } });
     localStorage.removeItem(DRAFT_KEY);
-    sessionStorage.setItem(`contactme_order_${result.data.orderNumber}`, JSON.stringify(result.data));
-    location.href = `payment.html?order=${encodeURIComponent(result.data.orderNumber)}&token=${encodeURIComponent(result.data.trackingToken)}`;
+    sessionStorage.setItem(`contactme_order_${result.orderNumber}`, JSON.stringify(result));
+    location.href = `payment.html?order=${encodeURIComponent(result.orderNumber)}&token=${encodeURIComponent(result.trackingToken)}`;
   } catch (error) {
     console.error(error);
     toast(error.message?.replace(/^Firebase:\s*/i, ``) || `تعذر إرسال الطلب. تحقق من الاتصال وإعداد Firebase.`, `error`);
@@ -221,4 +196,3 @@ renderSocials();
 renderThemes();
 loadCommercialConfig();
 showStep(1);
-

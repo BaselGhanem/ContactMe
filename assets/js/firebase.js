@@ -1,15 +1,11 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-app.js";
 import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-auth.js";
 import { getFirestore } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-firestore.js";
-import { getStorage } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-storage.js";
-import { getFunctions } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-functions.js";
 import { FIREBASE_CONFIG } from "./firebase-config.js";
 
 export const firebaseApp = initializeApp(FIREBASE_CONFIG);
 export const auth = getAuth(firebaseApp);
 export const db = getFirestore(firebaseApp);
-export const storage = getStorage(firebaseApp);
-export const functions = getFunctions(firebaseApp, `us-central1`);
 
 let anonymousPromise;
 export const ensureCustomerSession = () => {
@@ -34,4 +30,3 @@ export const ensureCustomerSession = () => {
   });
   return anonymousPromise;
 };
-

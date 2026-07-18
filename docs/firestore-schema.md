@@ -1,23 +1,19 @@
-# Firestore schema
+# Firestore collections
 
-| Collection | Document key | Purpose | Public read |
-|---|---|---|---|
-| `admins` | Firebase Auth UID | Admin identity, role, active state | No |
-| `orders` | Auto ID | Private customer submission, workflow, token hashes | No |
-| `profiles` | Slug | Private profile record and edit-token hash | No |
-| `publicProfiles` | Slug | Sanitized published profile renderer data | Published/suspended document only |
-| `slugReservations` | Slug | Temporary or permanent ownership | No |
-| `payments` | Auto ID | Payment claim and verification | No |
-| `changeRequests` | Auto ID | Old/new value approval queue | No |
-| `notifications` | Auto ID | In-app notification feed | Admin only |
-| `notificationOutbox` | Auto ID | Email and future WhatsApp delivery queue | Super admin only |
-| `profileAnalytics` | Slug | Aggregated counters | Admin only |
-| `analyticsVisitors` | Slug/day/hash | Anonymous unique-view marker | No |
-| `pricing` | Package ID | Package price and capabilities | Active packages |
-| `addons` | Add-on ID | Optional order extras | Active add-ons |
-| `settings` | `public` | Public operational configuration | Yes |
-| `auditLogs` | Auto ID | Immutable administrative history | Admin only |
-| `counters` | Counter name | Sequential business numbers | No |
+| Collection | Purpose | Public access |
+|---|---|---|
+| `orders` | Private order and profile draft | Customer creates; admins read/update |
+| `orderStatus` | Minimal tracking record addressed by a capability ID | Exact-document read; admins control workflow |
+| `paymentClaims` | Payer name, phone, amount, date, reference, and notes | Customer submits; admins review |
+| `slugReservations` | Temporary slug ownership | Exact-document read; transactional customer create |
+| `publicProfiles` | Published/suspended profile data | Published exact-document read |
+| `profileAccess` | Hashed edit-token capability | Exact-document read only |
+| `changeRequests` | Customer-requested profile changes | Customer creates; admins review |
+| `supportMessages` | Support tickets | Customer creates; admins review |
+| `pricing` / `addons` | Editable packages and extras | Active items public; super admin writes |
+| `settings/public` | Public brand and payment settings | Public read; super admin writes |
+| `profileAnalytics` / `analyticsVisitors` | Aggregate profile events | Anonymous-authenticated events; admins read |
+| `admins` | Admin allow-list and role | User reads own record; Console creates first admin |
+| `auditLogs` | Administrative action history | Admin read/create |
 
-All sensitive writes are performed by Cloud Functions using the Admin SDK. Frontend clients cannot change payment, approval, publication, or role fields.
-
+Images are not stored in Firebase. Customers send profile images through WhatsApp; admins save public image URLs inside the profile draft. Payment confirmation contains no proof image.
